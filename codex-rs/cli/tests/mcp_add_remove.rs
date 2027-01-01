@@ -76,6 +76,50 @@ async fn add_and_remove_server_updates_global_config() -> Result<()> {
 }
 
 #[tokio::test]
+async fn stdio_cwd_round_trips_separately_from_server_arguments() -> Result<()> {
+    let codex_home = TempDir::new()?;
+    let launch_dir = codex_home.path().join("server files");
+    std::fs::create_dir(&launch_dir)?;
+
+    codex_command(codex_home.path())?
+        .args(["mcp", "add", "docs", "--cwd"])
+        .arg(&launch_dir)
+        .args(["--", "echo", "--cwd", "server-argument"])
+        .assert()
+        .success();
+
+    let servers = load_global_mcp_servers(codex_home.path()).await?;
+    let McpServerTransportConfig::Stdio { cwd, args, .. } = &servers["docs"].transport else {
+        panic!("expected stdio transport");
+    };
+    assert_eq!(
+        Path::new(cwd.as_ref().expect("configured cwd").as_str()),
+        launch_dir
+    );
+    assert_eq!(args, &["--cwd", "server-argument"]);
+    Ok(())
+}
+
+#[test]
+fn invalid_stdio_cwd_does_not_write_config() -> Result<()> {
+    let codex_home = TempDir::new()?;
+    codex_command(codex_home.path())?
+        .args(["mcp", "add", "docs", "--cwd", "relative", "--", "echo"])
+        .assert()
+        .failure()
+        .stderr(contains("--cwd"));
+    codex_command(codex_home.path())?
+        .args(["mcp", "add", "docs", "--cwd"])
+        .arg(codex_home.path())
+        .args(["--url", "https://example.com/mcp"])
+        .assert()
+        .failure()
+        .stderr(contains("--cwd"));
+    assert!(!codex_home.path().join("config.toml").exists());
+    Ok(())
+}
+
+#[tokio::test]
 async fn npm_server_names_round_trip_through_cli() -> Result<()> {
     let codex_home = TempDir::new()?;
     let name = "npm:@modelcontextprotocol/server-sequential.thinking";
