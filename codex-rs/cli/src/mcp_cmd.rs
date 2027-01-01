@@ -43,6 +43,7 @@ use codex_rmcp_client::StreamableHttpRedirectMode;
 use codex_rmcp_client::delete_enterprise_oauth_tokens;
 use codex_rmcp_client::delete_oauth_tokens;
 use codex_rmcp_client::resolve_mcp_oauth_callback_url;
+use codex_utils_absolute_path::AbsolutePathBuf;
 use codex_utils_cli::CliConfigOverrides;
 use codex_utils_cli::format_env_display;
 use codex_utils_redacted_string::RedactedString;
@@ -143,6 +144,10 @@ pub struct AddMcpStdioArgs {
         value_name = "KEY=VALUE",
     )]
     pub env: Vec<(String, String)>,
+
+    /// Fixed working directory for the stdio server. Defaults to the project directory.
+    #[arg(long, value_name = "ABSOLUTE_DIR", value_parser = parse_stdio_cwd, conflicts_with = "url")]
+    pub cwd: Option<AbsolutePathBuf>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -327,7 +332,7 @@ async fn run_add(config: &Config, add_args: AddArgs) -> Result<()> {
                         args: command_args,
                         env: env_map,
                         env_vars: Vec::new(),
-                        cwd: None,
+                        cwd: stdio.cwd.map(Into::into),
                     },
                     None,
                     None,
@@ -1152,6 +1157,10 @@ async fn run_get(config: &Config, get_args: GetArgs) -> Result<()> {
     }
 
     Ok(())
+}
+
+fn parse_stdio_cwd(raw: &str) -> std::io::Result<AbsolutePathBuf> {
+    AbsolutePathBuf::from_absolute_path_checked(raw)
 }
 
 fn parse_env_pair(raw: &str) -> Result<(String, String), String> {
